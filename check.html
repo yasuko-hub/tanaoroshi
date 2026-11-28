@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111214">
+<meta name="robots" content="noindex">
+<title>在庫あるか一括確認</title>
+<style>
+:root{--bg:#e9eaec;--card:#fff;--ink:#111214;--mute:#5d6168;--line:#d4d6da;--acc:#ff4f00;--ok:#0f6b45;--okbg:#e6f4ec;--ng:#8a4b00;--ngbg:#fff2e0;--red:#c62828}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;padding:calc(8px + env(safe-area-inset-top)) max(4vw,12px) 0}
+.hrow{display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:17px;flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.step{font-size:12px;color:var(--mute);font-weight:600}
+h2{font-size:20px;margin:2px 0 12px;line-height:1.25}
+h3{font-size:17px;margin:0}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+input,select{width:100%;font:inherit;font-size:18px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);min-height:50px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;font-size:17px;font-weight:700;min-height:50px;padding:10px 16px;border:0;border-radius:8px;background:var(--ink);color:#fff;cursor:pointer;width:100%;margin-top:12px}
+button.sub{background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:500}
+button.go{background:var(--acc);font-size:20px;min-height:58px}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px}.row>input{flex:1}.row>button{flex:none;width:auto;margin:0}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.item .meta{color:var(--mute);font-size:13px}
+.item .q{font-weight:700;font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.item button{width:auto;margin:0;min-height:40px;font-size:13px;padding:6px 12px;background:#fff;color:var(--mute);border:1px solid var(--line)}
+.item button.armed{background:var(--red);color:#fff;border-color:var(--red)}
+.tag{display:inline-block;font-size:11px;background:var(--acc);color:#fff;border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:middle}
+.muted{color:var(--mute);font-size:13px;margin:6px 0 0}
+#note{display:none;background:var(--ngbg);color:var(--ng);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:999px;font-size:15px;display:none;z-index:50;max-width:92%;text-align:center}
+#toast.err{background:var(--red)}
+.hidden{display:none!important}
+
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(4vw,12px) 10px}
+header h1{margin:0;font-size:17px}
+main{max-width:900px;margin:0 auto}
+textarea{width:100%;min-height:160px;font-size:16px;font-family:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;box-sizing:border-box}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.btns>*{flex:1 1 auto;margin:0}
+.filebtn{position:relative;display:flex;align-items:center;justify-content:center;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:0 14px;font-weight:700;font-size:16px;cursor:pointer}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mute);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.code{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.ok{color:var(--ok);font-weight:700}.short{color:#b45309;font-weight:700}.no{color:var(--red);font-weight:700}
+.sum{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:10px;font-size:15px}
+.msgbox{padding:10px 12px;border-radius:10px;margin-top:10px;font-size:14px}
+.msgbox.err{background:#fde8e8;color:var(--red)}.msgbox.okm{background:var(--okbg);color:var(--ok)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:0}.chk input{width:22px;height:22px;min-height:0}
+@media(max-width:560px){thead{display:none}tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}td{border:0;padding:0}td.nm{grid-column:1/-1;font-weight:600}td.n{text-align:left}td.n::before{content:attr(data-l)" ";color:var(--mute);font-size:12px;font-weight:400}}
+</style>
+</head>
+<body>
+<header><h1>在庫あるか一括確認</h1></header>
+<main>
+  <div id="note"></div>
+  <section id="sKey" class="card hidden">
+    <h2>専用のURLから開いてください</h2>
+    <p>このページは、店長からもらった専用のURLで開くと使えます。</p>
+  </section>
+
+  <section id="sMain" class="hidden">
+    <div class="card">
+      <p style="margin-top:0">JANと個数を入れると、名張ガレージセールのSquareの今の在庫で足りるかを表示します（見るだけで、在庫は変わりません）。</p>
+      <p class="muted">1行に「JAN,個数」。見出しがあるときは「JAN」と「個数」の列を使います。個数がない行は1個として見ます。</p>
+      <textarea id="csv" placeholder="4901234567890,3&#10;4909876543210,1" aria-label="JANと個数"></textarea>
+      <div class="btns">
+        <label class="filebtn">CSVファイルを読む<input type="file" id="file" accept=".csv,text/csv,text/plain"></label>
+        <button id="go" class="go">確認する</button>
+      </div>
+      <div class="btns">
+        <button id="tpl" class="sub">CSVのテンプレートをダウンロード</button>
+        <button id="clear" class="sub">消す</button>
+      </div>
+      <p class="muted" style="font-size:13px">テンプレートは「JAN」「個数」「メモ」の3列です。2行目から入れてCSVで保存し、「CSVファイルを読む」で読み込みます。Excelで使うときは、先にJANの列を「セルの書式設定 → 文字列」にしてください（そうしないとJANが「4.9E+12」のように省略されます）。Googleスプレッドシートならそのままで大丈夫です。</p>
+      <div id="msg"></div>
+    </div>
+
+    <div class="card hidden" id="out">
+      <div class="sum" id="sum"></div>
+      <div class="btns" style="margin:0 0 10px">
+        <label class="chk"><input type="checkbox" id="onlyNg"> 足りないものだけ表示</label>
+        <button id="dl" class="sub">結果をCSVで保存</button>
+      </div>
+      <table id="list"><thead><tr><th>JAN</th><th>商品名</th><th class="n">必要な数</th><th class="n">在庫</th><th>結果</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+{
+const API_URL = 'https://script.google.com/macros/s/AKfycbz8qAcosoBKX4r-3ssqD4Go4tRHmWj9JqSi4kdaLiWqCjhUrVAityhmOCGF8u8oCzD6/exec';
+const $ = id => document.getElementById(id);
+const ls = { get: (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const norm = v => String(v ?? '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0)).replace(/[\s\-ー－]+/g, '');
+const toInt = v => { const n = parseInt(String(v ?? '').replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0)).replace(/[^\d\-]/g, ''), 10); return isNaN(n) ? 0 : n; };
+function toast(m, err) { const t = $('toast'); t.textContent = m; t.className = err ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', err ? 4500 : 2200); }
+function note(m) { $('note').textContent = m || ''; $('note').style.display = m ? 'block' : 'none'; }
+const msg = (t, cls) => $('msg').innerHTML = t ? `<div class="msgbox ${cls}">${t}</div>` : '';
+class NetError extends Error {}
+async function api(action, params = {}, post = false) {
+  let res;
+  try {
+    if (post) res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, ...params }) });
+    else { const u = new URL(API_URL); u.searchParams.set('action', action); for (const k in params) u.searchParams.set(k, params[k]); res = await fetch(u); }
+  } catch (e) { throw new NetError('通信できません。電波のよい所でもう一度試してください'); }
+  let j; try { j = await res.json(); } catch (e) { throw new NetError('サーバーの応答が読めません'); }
+  if (!j.ok) throw new Error(j.error || 'エラー');
+  return j.data;
+}
+function parseCsv(text) {
+  const out = []; let row = [], f = '', q = false;
+  text = String(text || '').replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+    if (c === '"') q = true; else if (c === ',' || c === '\t') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); out.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); out.push(row); }
+  return out;
+}
+function download(name, text) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* キー（URLの ?k=）。URLからは消して、端末に覚える */
+const qk = new URLSearchParams(location.search).get('k');
+if (qk) { ls.set('check_k', qk); history.replaceState(null, '', location.pathname); }
+const KEY = ls.get('check_k');
+
+let RES = [];
+const ST = { ok: ['○ あり', 'ok'], short: ['△ 足りない', 'short'], zero: ['× 在庫なし', 'no'], none: ['？ 未登録', 'no'], untracked: ['－ 在庫管理なし', 'short'] };
+const stText = x => x.st === 'short' ? `△ ${x.need - x.have}個 足りない` : ST[x.st][0];
+
+$('file').onchange = e => { const f = e.target.files[0]; if (!f) return; const fr = new FileReader(); fr.onload = () => { $('csv').value = fr.result; toast('読み込みました。「確認する」を押してください'); }; fr.readAsText(f, 'utf-8'); e.target.value = ''; };
+$('clear').onclick = () => { $('csv').value = ''; $('out').classList.add('hidden'); msg(''); RES = []; };
+$('tpl').onclick = () => download('在庫確認テンプレート.csv', 'JAN,個数,メモ\r\n');
+$('go').onclick = async () => {
+  const t = parseCsv($('csv').value.trim()).filter(r => r.some(x => String(x).trim()));
+  if (!t.length) return toast('JANと個数を入れてください', true);
+  const h = t[0].map(x => String(x).trim());
+  const ic0 = h.findIndex(x => /^(コード|JAN|JANコード|code|バーコード|GTIN)$/i.test(x)), iq0 = h.findIndex(x => /^(数量|個数|数|qty|quantity|必要数)$/i.test(x));
+  const head = ic0 >= 0, ic = head ? ic0 : 0, body = t.slice(head ? 1 : 0);
+  const sci = body.map(r => String(r[ic] ?? '').trim()).filter(v => /^\d+(\.\d+)?E\+?\d+$/i.test(v));
+  if (sci.length) return msg(`JANが「${esc(sci[0])}」のような形になっている行が ${sci.length}行 あります。Excelで保存したときに数字が省略されたためで、このままでは正しく確認できません。JANの列を「文字列」にして入れ直すか、Googleスプレッドシートで作ってください。`, 'err');
+  const need = new Map();
+  body.forEach(r => {
+    const c = norm(r[ic]); if (!c) return;
+    const iq = head ? iq0 : (r.length > 1 ? r.length - 1 : -1);
+    const q = iq >= 0 && String(r[iq] ?? '').trim() !== '' ? toInt(r[iq]) : 1;
+    need.set(c, (need.get(c) || 0) + q);
+  });
+  if (!need.size) return toast('JANが読めませんでした', true);
+  if (need.size > 1000) return toast('一度に確認できるのは1000商品までです', true);
+  const b = $('go'); b.disabled = true; b.textContent = '確認中…'; msg('');
+  try {
+    RES = await api('stockCheck', { k: KEY, items: [...need].map(([code, qty]) => ({ code, qty })) }, true);
+    render();
+    msg(`Squareの今の在庫で確認しました（${new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}）`, 'okm');
+  } catch (e) { msg(esc(e.message), 'err'); if (/URL/.test(e.message)) note(e.message); }
+  finally { b.disabled = false; b.textContent = '確認する'; }
+};
+function render() {
+  const cnt = {}; RES.forEach(x => cnt[x.st] = (cnt[x.st] || 0) + 1);
+  $('sum').innerHTML = `<b>${RES.length}商品</b>` + ['ok', 'short', 'zero', 'untracked', 'none'].filter(k => cnt[k]).map(k => `<span class="${ST[k][1]}">${ST[k][0]} ${cnt[k]}</span>`).join('');
+  const list = $('onlyNg').checked ? RES.filter(x => x.st !== 'ok') : RES;
+  $('list').querySelector('tbody').innerHTML = list.map(x => `<tr><td class="code">${esc(x.code)}</td><td class="nm">${x.name ? esc(x.name) : '<span class="muted" style="margin:0">（登録がありません）</span>'}</td><td class="n" data-l="必要">${x.need}</td><td class="n" data-l="在庫">${x.have == null ? '—' : x.have}</td><td class="${ST[x.st][1]}">${esc(stText(x))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">足りないものはありません</td></tr>';
+  $('out').classList.remove('hidden');
+}
+$('onlyNg').onchange = render;
+$('dl').onclick = () => {
+  const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  download('在庫確認_' + new Date().toISOString().slice(0, 10) + '.csv', [['JAN', '商品名', '必要な数', '在庫', '結果'], ...RES.map(x => [x.code, x.name || '', x.need, x.have ?? '', stText(x)])].map(r => r.map(q).join(',')).join('\r\n'));
+};
+
+(async () => {
+  if (!KEY) { $('sKey').classList.remove('hidden'); return; }
+  $('sMain').classList.remove('hidden');
+  try { await api('checkInit', { k: KEY }); }
+  catch (e) { if (e instanceof NetError) note('いま通信できません'); else { note(e.message); $('go').disabled = true; } }
+})();
+}
+</script>
+</body>
+</html>
