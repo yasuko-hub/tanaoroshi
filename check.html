@@ -53,8 +53,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sum{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:10px;font-size:15px}
 .msgbox{padding:10px 12px;border-radius:10px;margin-top:10px;font-size:14px}
 .msgbox.err{background:#fde8e8;color:var(--red)}.msgbox.okm{background:var(--okbg);color:var(--ok)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}.modes button{margin:0;background:#fff;color:var(--ink);border:1px solid var(--line)}.modes button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.one{display:grid;grid-template-columns:minmax(0,1fr) 5.5em;gap:8px}.one input{font-size:20px;min-height:52px}.one #oneQty{text-align:center}
+.del{background:none;border:0;color:var(--mute);font-size:13px;text-decoration:underline;min-height:0;padding:4px;margin:0;width:auto}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:0}.chk input{width:22px;height:22px;min-height:0}
-@media(max-width:560px){thead{display:none}tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}td{border:0;padding:0}td.nm{grid-column:1/-1;font-weight:600}td.n{text-align:left}td.n::before{content:attr(data-l)" ";color:var(--mute);font-size:12px;font-weight:400}}
+@media(max-width:560px){thead{display:none}tr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 0;border-bottom:1px solid var(--line)}td{border:0;padding:0}td.nm{grid-column:1/-1;font-weight:600}td.n{text-align:left}td:last-child{text-align:right}td.n::before{content:attr(data-l)" ";color:var(--mute);font-size:12px;font-weight:400}}
 </style>
 </head>
 <body>
@@ -68,6 +71,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 
   <section id="sMain" class="hidden">
     <div class="card">
+      <div class="modes" role="group" aria-label="確認のしかた"><button id="mOne" aria-pressed="true">1つずつ</button><button id="mBulk" aria-pressed="false">まとめて</button></div>
+      <div id="oneBox">
+        <p style="margin-top:0">JANを1つずつ入れて「追加」を押すと、その場で在庫を確認して下の一覧にたまっていきます（見るだけで、在庫は変わりません）。</p>
+        <div class="one"><input id="oneCode" inputmode="numeric" autocomplete="off" placeholder="JAN" aria-label="JAN" enterkeyhint="go"><input id="oneQty" inputmode="numeric" value="1" aria-label="必要な数"></div>
+        <button id="oneGo" class="go">追加して確認</button>
+        <p class="muted" style="font-size:13px">右の数字は必要な数です（ふつうは1のまま）。同じJANをもう一度入れると、必要な数が足されます。バーコードリーダーで読んでもOKです。</p>
+      </div>
+      <div id="bulkBox" class="hidden">
       <p style="margin-top:0">JANと個数を入れると、名張ガレージセールのSquareの今の在庫で足りるかを表示します（見るだけで、在庫は変わりません）。</p>
       <p class="muted">1行に「JAN,個数」。見出しがあるときは「JAN」と「個数」の列を使います。個数がない行は1個として見ます。</p>
       <textarea id="csv" placeholder="4901234567890,3&#10;4909876543210,1" aria-label="JANと個数"></textarea>
@@ -80,6 +91,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
         <button id="clear" class="sub">消す</button>
       </div>
       <p class="muted" style="font-size:13px">テンプレートは「JAN」「個数」「メモ」の3列です。2行目から入れてCSVで保存し、「CSVファイルを読む」で読み込みます。Excelで使うときは、先にJANの列を「セルの書式設定 → 文字列」にしてください（そうしないとJANが「4.9E+12」のように省略されます）。Googleスプレッドシートならそのままで大丈夫です。</p>
+      </div>
       <div id="msg"></div>
     </div>
 
@@ -88,8 +100,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
       <div class="btns" style="margin:0 0 10px">
         <label class="chk"><input type="checkbox" id="onlyNg"> 足りないものだけ表示</label>
         <button id="dl" class="sub">結果をCSVで保存</button>
+        <button id="clearRes" class="sub">一覧を消す</button>
       </div>
-      <table id="list"><thead><tr><th>JAN</th><th>商品名</th><th class="n">必要な数</th><th class="n">在庫</th><th>結果</th></tr></thead><tbody></tbody></table>
+      <table id="list"><thead><tr><th>JAN</th><th>商品名</th><th class="n">必要な数</th><th class="n">在庫</th><th>結果</th><th></th></tr></thead><tbody></tbody></table>
     </div>
   </section>
 </main>
@@ -144,6 +157,36 @@ let RES = [];
 const ST = { ok: ['○ あり', 'ok'], short: ['△ 足りない', 'short'], zero: ['× 在庫なし', 'no'], none: ['？ 未登録', 'no'], untracked: ['－ 在庫管理なし', 'short'] };
 const stText = x => x.st === 'short' ? `△ ${x.need - x.have}個 足りない` : ST[x.st][0];
 
+function setMode(one) {
+  $('mOne').setAttribute('aria-pressed', one); $('mBulk').setAttribute('aria-pressed', !one);
+  $('oneBox').classList.toggle('hidden', !one); $('bulkBox').classList.toggle('hidden', one); ls.set('check_mode', one ? 'one' : 'bulk');
+  if (one) setTimeout(() => $('oneCode').focus(), 50);
+}
+$('mOne').onclick = () => setMode(true); $('mBulk').onclick = () => setMode(false);
+/* 1つずつ：同じJANは必要な数を足して、確認し直す */
+let oneBusy = false;
+async function oneAdd() {
+  const code = norm($('oneCode').value), q = Math.max(1, toInt($('oneQty').value) || 1);
+  if (!code) { $('oneCode').focus(); return; }
+  if (/E\+/i.test($('oneCode').value)) return toast('JANが正しくありません', true);
+  if (oneBusy) return; oneBusy = true;
+  const old = RES.find(x => x.code === code), need = (old ? old.need : 0) + q;
+  const b = $('oneGo'); b.disabled = true; b.textContent = '確認中…';
+  try {
+    const r = (await api('stockCheck', { k: KEY, items: [{ code, qty: need }] }, true))[0];
+    if (old) RES.splice(RES.indexOf(old), 1);
+    RES.unshift(r); render();
+    toast(r.st === 'ok' ? `○ ${r.name}` : r.st === 'none' ? `？ 未登録のJAN：${code}` : `${stText(r)}：${r.name}`, r.st !== 'ok');
+    $('oneCode').value = ''; $('oneQty').value = 1; msg('');
+  } catch (e) { msg(esc(e.message), 'err'); if (/URL/.test(e.message)) note(e.message); }
+  finally { oneBusy = false; b.disabled = false; b.textContent = '追加して確認'; $('oneCode').focus(); }
+}
+$('oneGo').onclick = oneAdd;
+$('oneCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); oneAdd(); } });
+$('oneQty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); oneAdd(); } });
+$('clearRes').onclick = () => { const b = $('clearRes'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'もう一度押すと消します'; setTimeout(() => { delete b.dataset.sure; b.textContent = '一覧を消す'; }, 3000); return; } delete b.dataset.sure; b.textContent = '一覧を消す'; RES = []; $('out').classList.add('hidden'); };
+$('list').addEventListener('click', e => { const d = e.target.closest('[data-del]'); if (!d) return; RES = RES.filter(x => x.code !== d.dataset.del); RES.length ? render() : $('out').classList.add('hidden'); });
+
 $('file').onchange = e => { const f = e.target.files[0]; if (!f) return; const fr = new FileReader(); fr.onload = () => { $('csv').value = fr.result; toast('読み込みました。「確認する」を押してください'); }; fr.readAsText(f, 'utf-8'); e.target.value = ''; };
 $('clear').onclick = () => { $('csv').value = ''; $('out').classList.add('hidden'); msg(''); RES = []; };
 $('tpl').onclick = () => download('在庫確認テンプレート.csv', 'JAN,個数,メモ\r\n');
@@ -176,7 +219,7 @@ function render() {
   const cnt = {}; RES.forEach(x => cnt[x.st] = (cnt[x.st] || 0) + 1);
   $('sum').innerHTML = `<b>${RES.length}商品</b>` + ['ok', 'short', 'zero', 'untracked', 'none'].filter(k => cnt[k]).map(k => `<span class="${ST[k][1]}">${ST[k][0]} ${cnt[k]}</span>`).join('');
   const list = $('onlyNg').checked ? RES.filter(x => x.st !== 'ok') : RES;
-  $('list').querySelector('tbody').innerHTML = list.map(x => `<tr><td class="code">${esc(x.code)}</td><td class="nm">${x.name ? esc(x.name) : '<span class="muted" style="margin:0">（登録がありません）</span>'}</td><td class="n" data-l="必要">${x.need}</td><td class="n" data-l="在庫">${x.have == null ? '—' : x.have}</td><td class="${ST[x.st][1]}">${esc(stText(x))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">足りないものはありません</td></tr>';
+  $('list').querySelector('tbody').innerHTML = list.map(x => `<tr><td class="code">${esc(x.code)}</td><td class="nm">${x.name ? esc(x.name) : '<span class="muted" style="margin:0">（登録がありません）</span>'}</td><td class="n" data-l="必要">${x.need}</td><td class="n" data-l="在庫">${x.have == null ? '—' : x.have}</td><td class="${ST[x.st][1]}">${esc(stText(x))}</td><td><button class="del" data-del="${esc(x.code)}" aria-label="${esc(x.name || x.code)} を一覧から消す">消す</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">足りないものはありません</td></tr>';
   $('out').classList.remove('hidden');
 }
 $('onlyNg').onchange = render;
@@ -187,7 +230,7 @@ $('dl').onclick = () => {
 
 (async () => {
   if (!KEY) { $('sKey').classList.remove('hidden'); return; }
-  $('sMain').classList.remove('hidden');
+  $('sMain').classList.remove('hidden'); setMode(ls.get('check_mode', 'one') !== 'bulk');
   try { await api('checkInit', { k: KEY }); }
   catch (e) { if (e instanceof NetError) note('いま通信できません'); else { note(e.message); $('go').disabled = true; } }
 })();
