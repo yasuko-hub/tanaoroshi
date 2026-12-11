@@ -160,11 +160,15 @@ function kigenOf(iso) {
   const days = Math.round((new Date(y, m - 1, d) - t) / 86400000);
   return { text: `${y}/${m}/${d}` + (days < 0 ? `（${-days}日前に期限切れ）` : days === 0 ? '（今日まで）' : `（あと${days}日）`), cls: days < 0 ? 'kx' : days <= 30 ? 'ks' : '' };
 }
+function qtyHtml(q, live) {
+  if (q == null) return live ? '在庫管理なし' : '<small>確認中…</small>';
+  return `<span class="${q <= 0 ? 'zero' : q <= 2 ? 'low' : ''}">${q}</span><small>個${live ? '' : '（確認中…）'}</small>`;
+}
 function card(x) {
   const off = x.teika && x.price != null && x.teika > x.price ? Math.round((1 - x.price / x.teika) * 100) : null;
   const gp = x.cost != null && x.price ? Math.round((x.price - x.cost) / x.price * 100) : null;
   const k = kigenOf(x.kigen);
-  const q = x.qty == null ? '<dd>在庫管理なし</dd>' : `<dd class="${x.qty <= 0 ? 'zero' : x.qty <= 2 ? 'low' : ''}">${x.qty}<small>個</small></dd>`;
+  const q = `<dd data-q="${esc(x.id || '')}">${qtyHtml(x.qty, x.live)}</dd>`;
   return `<div class="pc"><div class="nm">${esc(x.name)}</div><div class="cd">${esc(x.jan || x.sku || '')}</div>
     <div class="big"><b>${yen(x.price)}</b><span>売価（税込）${off ? `・定価の${off}%引き` : ''}</span></div>
     <dl class="grid">
@@ -176,40 +180,75 @@ function card(x) {
 }
 function camShow(html) { $('camRes').innerHTML = html; $('camRes').scrollTop = 0; }
 
-/* ---------- さがす ---------- */
-let H = []; try { H = JSON.parse(ls.get('look_hist', '[]')); } catch (e) {}
-function renderHist() {
-  $('histBox').classList.toggle('hidden', !H.length);
-  $('hist').innerHTML = H.map(card).join('');
+/* ---------- 商品一覧をスマホに持っておく（読み取ったらすぐ値段を出す） ----------
+   行：[varId, 商品名, JAN, SKU, 売価, 定価, 原価, 在庫数(一覧の時点), 賞味期限] */
+let DB = { at: '', got: 0, rows: [] }, IDX = new Map();
+function buildIdx() {
+  IDX = new Map();
+  DB.rows.forEach(r => [norm(r[2]), norm(r[3]), String(r[3] || '').toUpperCase()].forEach(c => { if (!c) return; if (!IDX.has(c)) IDX.set(c, []); const a = IDX.get(c); if (!a.includes(r)) a.push(r); }));
 }
-async function lookCode(code, fromCam) {
-  const c = norm(code); if (!c) return;
-  if (fromCam) camShow(`読み取り：${esc(c)}　しらべています…`);
-  else $('res').innerHTML = '<p class="muted">しらべています…</p>';
+const rowObj = r => ({ id: r[0], name: r[1], jan: r[2], sku: r[3], price: r[4], teika: r[5], cost: r[6], qty: r[7], kigen: r[8], live: false });
+try { const d = JSON.parse(ls.get('look_db', 'null')); if (d && d.rows) { DB = d; buildIdx(); } } catch (e) {}
+let dbLoading = null;
+function loadDb() {
+  if (dbLoading) return dbLoading;
+  dbLoading = api('lookAll', { k: KEY }).then(d => {
+    DB = { at: d.at, got: Date.now(), rows: d.rows }; buildIdx();
+    ls.set('look_db', JSON.stringify(DB));
+  }).finally(() => { dbLoading = null; });
+  return dbLoading;
+}
+// 開いたとき・10分以上たって画面に戻ったときに、一覧を新しくする（裏で。待たない）
+document.addEventListener('visibilitychange', () => { if (!document.hidden && KEY && Date.now() - (DB.got || 0) > 600000) loadDb().catch(() => {}); });
+
+/* 在庫数だけSquareに聞いて、画面の数字を入れかえる */
+async function refreshQty(list) {
+  const ids = [...new Set(list.filter(x => x.id).map(x => x.id))];
+  if (!ids.length) return;
   try {
-    const r = await api('look', { k: KEY, code: c });
-    if (!r.length) {
-      const m = `<div class="pc"><div class="none">見つかりません</div><div class="cd">${esc(c)}</div><p class="muted">Squareに登録されていないバーコードです。</p></div>`;
-      fromCam ? camShow(m) : ($('res').innerHTML = m); return;
-    }
-    const html = r.map(card).join('');
-    if (fromCam) camShow(html); else $('res').innerHTML = html;
-    H = [...r, ...H.filter(h => !r.some(x => (x.jan || x.sku) === (h.jan || h.sku)))].slice(0, 20); ls.set('look_hist', JSON.stringify(H)); renderHist();
+    const r = await api('lookQty', { k: KEY, ids: ids.join(',') });
+    list.forEach(x => { if (x.id in r) { x.qty = r[x.id] != null ? r[x.id] : x.qty == null ? null : 0; x.live = true; } });
+    list.forEach(x => document.querySelectorAll(`[data-q="${CSS.escape(x.id)}"]`).forEach(el => el.innerHTML = qtyHtml(x.qty, true)));
+    H.forEach(h => { const m = list.find(x => x.id === h.id); if (m) { h.qty = m.qty; h.live = true; } }); saveHist();
   } catch (e) {
-    const m = `<div class="pc"><div class="none">${esc(e.message)}</div></div>`;
-    fromCam ? camShow(m) : ($('res').innerHTML = m);
+    list.forEach(x => document.querySelectorAll(`[data-q="${CSS.escape(x.id)}"] small`).forEach(el => el.textContent = '個（今の数を確認できませんでした）'));
   }
 }
+
+/* ---------- さがす ---------- */
+let H = []; try { H = JSON.parse(ls.get('look_hist', '[]')); } catch (e) {}
+function saveHist() { ls.set('look_hist', JSON.stringify(H)); }
+function renderHist() {
+  $('histBox').classList.toggle('hidden', !H.length);
+  $('hist').innerHTML = H.map(h => card({ ...h, live: true })).join('');
+}
+function show(html, fromCam) { if (fromCam) camShow(html); else $('res').innerHTML = html; }
+async function lookCode(code, fromCam) {
+  const c = norm(code); if (!c) return;
+  let r = (IDX.get(c) || IDX.get(c.toUpperCase()) || []).map(rowObj);
+  if (!r.length) {                                   // スマホの一覧にない → 新しく登録された商品かもしれないのでサーバーに聞く
+    show(`読み取り：${esc(c)}　しらべています…`, fromCam);
+    try { r = (await api('look', { k: KEY, code: c })).map(x => ({ ...x, live: true })); }
+    catch (e) { return show(`<div class="pc"><div class="none">${esc(e.message)}</div></div>`, fromCam); }
+    if (!r.length) return show(`<div class="pc"><div class="none">見つかりません</div><div class="cd">${esc(c)}</div><p class="muted">Squareに登録されていないバーコードです。</p></div>`, fromCam);
+    if (!dbLoading) loadDb().catch(() => {});
+  }
+  show(r.map(card).join(''), fromCam);
+  H = [...r, ...H.filter(h => !r.some(x => (x.jan || x.sku) === (h.jan || h.sku)))].slice(0, 20); saveHist(); renderHist();
+  if (r.some(x => !x.live)) refreshQty(r.filter(x => !x.live));
+}
 async function lookName(q) {
-  $('res').innerHTML = '<p class="muted">しらべています…</p>';
-  try {
-    const r = await api('look', { k: KEY, q });
-    $('res').innerHTML = r.length ? `<p class="muted" style="margin:0 0 8px">${r.length}件${r.length >= 30 ? '（多いので最初の30件。言葉を足してしぼってください）' : ''}</p>` + r.map(card).join('') : '<div class="pc"><div class="none">見つかりません</div></div>';
-  } catch (e) { $('res').innerHTML = `<div class="pc"><div class="none">${esc(e.message)}</div></div>`; }
+  const words = q.toLowerCase().replace(/\s+/g, ' ').trim().split(' ');
+  if (q.trim().length < 2) return show('<div class="pc"><div class="none">2文字以上入れてください</div></div>');
+  let r;
+  if (DB.rows.length) r = DB.rows.filter(x => { const n = x[1].toLowerCase(); return words.every(w => n.includes(w)); }).slice(0, 30).map(rowObj);
+  else { show('<p class="muted">しらべています…</p>'); try { r = (await api('look', { k: KEY, q })).map(x => ({ ...x, live: true })); } catch (e) { return show(`<div class="pc"><div class="none">${esc(e.message)}</div></div>`); } }
+  show(r.length ? `<p class="muted" style="margin:0 0 8px">${r.length}件${r.length >= 30 ? '（多いので最初の30件。言葉を足してしぼってください）' : ''}</p>` + r.map(card).join('') : '<div class="pc"><div class="none">見つかりません</div></div>');
+  if (r.length) refreshQty(r);
 }
 $('qGo').onclick = () => { const v = $('q').value.trim(); if (!v) return; const c = norm(v); if (/^\d{6,14}$/.test(c)) lookCode(c); else lookName(v); $('q').blur(); };
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('qGo').click(); } });
-$('histClear').onclick = () => { H = []; ls.set('look_hist', '[]'); renderHist(); };
+$('histClear').onclick = () => { H = []; saveHist(); renderHist(); };
 
 /* ---------- カメラ（かざすだけで読み取り） ----------
    読み取りエンジン：AndroidのChromeは端末内蔵の読み取り機能、
@@ -393,7 +432,7 @@ function scanned(code) {
   $('guide').classList.add('hit'); beep(); if (navigator.vibrate) navigator.vibrate(60);
   lookCode(code, true); C.last = ''; C.hits = 0;
   setTimeout(() => $('guide').classList.remove('hit'), 200);
-  C.timer = setTimeout(scanLoop, 600);
+  C.timer = setTimeout(scanLoop, 300);
 }
 function closeCam() {
   clearTimeout(C.timer);
@@ -434,9 +473,10 @@ $('camfile').addEventListener('change', async e => {
 /* ---------- はじめ ---------- */
 (async () => {
   if (!KEY) { $('sKey').classList.remove('hidden'); return; }
-  $('sMain').classList.remove('hidden'); renderHist();
-  try { await api('lookInit', { k: KEY }); }
-  catch (e) { if (e instanceof NetError) note(e.message); else { note(e.message); $('camBtn').disabled = true; $('qGo').disabled = true; } }
+  $('sMain').classList.remove('hidden'); H.forEach(h => h.live = false); renderHist();
+  getDetector().catch(() => {});
+  try { await loadDb(); }
+  catch (e) { if (e instanceof NetError) { if (!DB.rows.length) note(e.message); } else { note(e.message); DB = { rows: [] }; IDX = new Map(); ls.set('look_db', ''); $('camBtn').disabled = true; $('qGo').disabled = true; } }
 })();
 }
 </script>
