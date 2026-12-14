@@ -99,6 +99,12 @@ details.card summary{font-weight:700;cursor:pointer}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg label{display:flex;align-items:center;gap:6px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:999px;font-size:14px;color:inherit;cursor:pointer}
 .seg input{width:18px;height:18px;min-height:0;margin:0}
+.unk{background:#b42318!important}
+.unk b{display:block;font-size:19px;margin-bottom:2px}
+.unk .two{display:flex;gap:8px;margin-top:10px}.unk .two button{flex:1;min-height:46px;font-size:17px}
+.unk .two button.yes{background:#ffd8d3!important}
+#manUnk{background:#b42318;color:#fff;border-radius:12px;padding:12px;margin-top:10px;text-align:center}
+#manUnk .two{display:flex;gap:8px;margin-top:10px}#manUnk button{flex:1;background:#fff;color:#111;border:0;min-height:44px}
 </style>
 </head>
 <body>
@@ -110,6 +116,7 @@ details.card summary{font-weight:700;cursor:pointer}
     <p class="muted" style="margin-bottom:0">バーコードにかざすと1個ずつ数えます。カメラを開いたまま次々にかざせます。同じ商品をもう1個数えるときは、いったん離してから、もう一度かざしてください。</p>
     <label for="code">JANを入れて数える（手入力）</label>
     <div class="row"><input id="code" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="JAN"><input id="codeN" inputmode="numeric" value="1" style="max-width:4.5em" aria-label="個数"><button id="codeGo">＋</button></div>
+    <div id="manUnk" class="hidden"></div>
     <dl class="sum"><div><dt>品目数</dt><dd id="sKinds">0</dd></div><div><dt>合計個数</dt><dd id="sQty">0</dd></div></dl>
   </div>
 
@@ -148,6 +155,11 @@ details.card summary{font-weight:700;cursor:pointer}
     <div class="seg" id="modeSeg">
       <label><input type="radio" name="mode" value="one"> 1個ずつ数える</label>
       <label><input type="radio" name="mode" value="ask"> 毎回、個数を入れる（箱でまとめて数えるとき）</label>
+    </div>
+    <p class="muted" style="margin:12px 0 4px">Squareに登録がない商品を読んだら</p>
+    <div class="seg" id="unkSeg">
+      <label><input type="radio" name="unk" value="go"> そのまま数える</label>
+      <label><input type="radio" name="unk" value="stop"> 止まって「数える／数えない」を選ぶ</label>
     </div>
     <p class="muted" id="nameNote" style="margin:12px 0 0"></p>
   </details>
@@ -233,8 +245,25 @@ function setQty(code, q) {
 let lastCam = '';
 function gapMs() { return Number(ls.get('count_gap', '1200')) || 1200; }
 function mode() { return ls.get('count_mode', 'one'); }
-function countCode(code, from) {
+const unkStop = () => ls.get('count_unk', 'go') === 'stop';
+const isUnknown = c => unkStop() && NAMES.size > 0 && !NAMES.has(c);   // 商品の一覧がないときは止めない
+function beepNg() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = 220; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 350); } catch (e) {} }
+/* 登録がない商品：止まって選んでもらう。選んだら done() で読み取りを再開 */
+function askUnknown(c, from, done) {
+  if (navigator.vibrate) navigator.vibrate([120, 80, 120]); beepNg();
+  const html = `<b>⚠️ Squareに登録がない商品です</b><div class="grey" style="opacity:.9">${esc(c)}</div><div class="two"><button class="yes" data-u="1">数える</button><button data-u="0">数えない</button></div>`;
+  const el = from === 'cam' ? $('camRes') : $('manUnk');
+  if (from === 'cam') el.classList.add('unk'); el.innerHTML = html; el.classList.remove('hidden');
+  el.onclick = e => {
+    const b = e.target.closest('[data-u]'); if (!b) return; e.stopPropagation();
+    el.onclick = null; el.classList.remove('unk'); if (from !== 'cam') el.classList.add('hidden');
+    if (b.dataset.u === '1') countCode(c, from, true); else { if (from === 'cam') camInfo(lastCam || c, `${c} は数えませんでした`); toast(`${c} は数えませんでした`); }
+    done && done();
+  };
+}
+function countCode(code, from, force) {
   const c = norm(code); if (!c) return;
+  if (!force && isUnknown(c)) { askUnknown(c, from, from === 'cam' ? resumeScan : null); return 'pause'; }
   if (mode() === 'ask') {
     const v = prompt(`${nameOf(c) || c}\n何個ですか？`, '1');
     if (v == null) return camInfo(c, '取り消しました');
@@ -244,6 +273,7 @@ function countCode(code, from) {
   lastCam = c; camInfo(c);
 }
 function camInfo(c, msg) {
+  $('camRes').classList.remove('unk');
   const it = L().items[c], t = totals(L()), nm = nameOf(c);
   $('camRes').innerHTML = `<div class="nm">${esc(nm || (NAMES.size ? '（Squareにない商品）' : ''))}</div><div class="grey">${esc(c)}${msg ? '　' + esc(msg) : ''}</div>
     <div class="row2"><button data-cm="-1" aria-label="1個へらす">−1</button><span class="big">${it ? it.q : 0}</span><button data-cm="1" aria-label="1個ふやす">＋1</button>
@@ -275,7 +305,7 @@ $('undo').onclick = () => {
   const it = l.items[e[0]] || (l.items[e[0]] = { q: 0, t: now() }); it.q = Math.max(0, it.q - e[1]); if (!it.q) delete l.items[e[0]];
   save(); render(); toast(`取り消しました：${nameOf(e[0]) || e[0]}（${e[1] > 0 ? '−' : '＋'}${Math.abs(e[1])}）`);
 };
-$('codeGo').onclick = () => { const c = norm($('code').value), n = Math.floor(Number(norm($('codeN').value)) || 1); if (!c) return $('code').focus(); add(c, n); $('code').value = ''; $('codeN').value = 1; $('code').focus(); toast(`${nameOf(c) || c} ＋${n}`); };
+$('codeGo').onclick = () => { const c = norm($('code').value), n = Math.floor(Number(norm($('codeN').value)) || 1); if (!c) return $('code').focus(); if (isUnknown(c)) { const el = $('manUnk'); if (navigator.vibrate) navigator.vibrate([120, 80, 120]); beepNg(); el.innerHTML = `<b>⚠️ Squareに登録がない商品です</b><div>${esc(c)}</div><div class="two"><button data-u="1">数える</button><button data-u="0">数えない</button></div>`; el.classList.remove('hidden'); el.onclick = e => { const b = e.target.closest('[data-u]'); if (!b) return; el.onclick = null; el.classList.add('hidden'); if (b.dataset.u === '1') { add(c, n); toast(`${c} ＋${n}`); } else toast(`${c} は数えませんでした`); $('code').value = ''; $('codeN').value = 1; $('code').focus(); }; return; } add(c, n); $('code').value = ''; $('codeN').value = 1; $('code').focus(); toast(`${nameOf(c) || c} ＋${n}`); };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('codeGo').click(); } });
 
 /* ---------- 書き出し ---------- */
@@ -312,6 +342,7 @@ $('lRename').onclick = () => { const n = $('lName').value.trim(); if (!n) return
 
 /* ---------- 設定 ---------- */
 document.querySelectorAll('input[name=gap]').forEach(r => { r.checked = r.value === String(gapMs()); r.onchange = () => ls.set('count_gap', r.value); });
+document.querySelectorAll('input[name=unk]').forEach(r => { r.checked = r.value === (unkStop() ? 'stop' : 'go'); r.onchange = () => { ls.set('count_unk', r.value); if (r.value === 'stop' && !NAMES.size) toast('商品名の一覧がないため、止まる機能は使えません（専用URLで開いてください）', true); }; });
 document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === mode(); r.onchange = () => ls.set('count_mode', r.value); });
 
 /* ---------- カメラ（かざすだけで読み取り） ----------
@@ -493,11 +524,13 @@ function scanned(code) {
   const now = Date.now();
   if (code === C.lastCont && now - C.lastAt < gapMs()) { C.lastAt = now; C.timer = setTimeout(scanLoop, 60); return; }   // 同じバーコードがかざされたままの間は数えない（離すと次を数える）
   C.lastCont = code; C.lastAt = now;
+  if (isUnknown(norm(code))) { C.last = ''; C.hits = 0; countCode(code, 'cam'); return; }   // 登録がない商品：止まって、選ぶまで読まない
   $('guide').classList.add('hit'); beep(); if (navigator.vibrate) navigator.vibrate(60);
   countCode(code, 'cam'); C.last = ''; C.hits = 0;
   setTimeout(() => $('guide').classList.remove('hit'), 200);
   C.timer = setTimeout(scanLoop, 300);
 }
+function resumeScan() { C.lastAt = Date.now(); clearTimeout(C.timer); if (C.stream) C.timer = setTimeout(scanLoop, 400); }
 function closeCam() {
   clearTimeout(C.timer);
   $('camwrap').classList.add('hidden'); $('guide').classList.remove('hit');

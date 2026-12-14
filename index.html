@@ -25,6 +25,13 @@ header h1{margin:0;font-size:17px;flex:1}
 body:not(.cont) .contOnly{display:none!important}
 #camCount{position:absolute;left:0;right:0;top:12px;text-align:center;color:#fff;font-size:20px;font-weight:700;text-shadow:0 1px 4px #000;pointer-events:none}
 #camCount b{font-size:34px;color:#3ddc84}
+#stopBar{display:flex;align-items:center;gap:10px;margin:-4px 0 12px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;cursor:pointer}
+#stopBar input{width:20px;height:20px;min-height:0;accent-color:var(--acc);margin:0}
+.unk{position:absolute;left:10px;right:10px;bottom:10px;z-index:5;background:#b42318;color:#fff;border-radius:14px;padding:14px;text-align:center;font-size:16px;box-shadow:0 4px 18px rgba(0,0,0,.4)}
+.unk b{display:block;font-size:20px;margin-bottom:4px}.unk .cd{font-variant-numeric:tabular-nums;opacity:.9}
+.unk .two{display:flex;gap:8px;margin-top:12px}.unk button{flex:1;min-height:48px;font-size:17px;background:#fff;color:#111;border:0}
+.unk button.yes{background:#ffd8d3}
+#contUnk{position:static;margin-top:8px}
 #pending{display:none;background:var(--acc);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700}
 nav{display:flex;gap:4px;margin-top:6px}
 nav button{all:unset;cursor:pointer;padding:8px 14px;font-size:15px;color:#aeb2b8;border-bottom:3px solid transparent}
@@ -135,8 +142,10 @@ details summary{cursor:pointer;color:#1d5fd6;font-size:14px;margin-top:8px}
           <input id="code" inputmode="numeric" enterkeyhint="done" placeholder="JANを入力してEnter" autocomplete="off">
           <button id="camBtn" class="sub">📷 カメラ</button>
         </div>
+        <label id="stopBar" class="contOnly"><input type="checkbox" id="stopUnk"><span><b>Squareに登録がない商品を読んだら止まる</b><br><small class="muted">止まったら「数える／数えない」を選びます</small></span></label>
         <div id="contBox" class="contOnly"><div class="muted">このモードで読んだ数</div><div class="big" id="contN">0</div><div id="contLast">📷で読み取るか、コードを入れてEnter（1回＝1個）</div>
-          <div class="two" style="margin-top:8px"><button class="sub" id="contUndo">直前の1個を取消</button><button class="sub" id="contReset">表示を0にする</button></div></div>
+          <div class="two" style="margin-top:8px"><button class="sub" id="contUndo">直前の1個を取消</button><button class="sub" id="contReset">表示を0にする</button></div>
+          <div id="contUnk" class="unk hidden"></div></div>
         <div class="normalOnly"><div id="pname">コードを入力するか、📷で読み取ってください</div></div>
         <div id="exist" class="hidden"></div>
         <label for="qty" class="normalOnly">数量</label>
@@ -174,6 +183,7 @@ details summary{cursor:pointer;color:#1d5fd6;font-size:14px;margin-top:8px}
     <div id="guide"></div>
     <div id="camCount" class="contOnly">連続 <b id="camN">0</b> 個<div id="camLast" style="font-size:14px;font-weight:400"></div></div>
     <div id="camtip">枠に入れて赤い線に合わせる（15〜20cm離すとピントが合いやすい）</div>
+    <div id="camUnk" class="unk hidden"></div>
   </div>
   <div class="cambar">
     <button id="switchBtn" class="sm hidden">🔄 切替</button>
@@ -268,6 +278,27 @@ function contShow(code) {
   $('contN').textContent = CM.n; $('camN').textContent = CM.n;
   if (code !== undefined) { $('contLast').textContent = code ? '最後に読んだコード：' + code : '📷で読み取るか、コードを入れてEnter（1回＝1個）'; $('camLast').textContent = code || ''; }
 }
+/* ---------- 登録がない商品で止まる（連続読み込みモード） ---------- */
+let CODES = null;   // Map：コード → 商品名（Squareに登録があるもの）
+function setCodes(items) { CODES = new Map(); items.forEach(([u, k, n]) => { if (u) CODES.set(u, n); if (k) CODES.set(k, n); }); }
+try { const d = JSON.parse(ls.get('tana_codes', 'null')); if (d && d.items) setCodes(d.items); } catch (e) {}
+async function loadCodes() {
+  try { const d = await api('tanaCodes'); setCodes(d.items); ls.set('tana_codes', JSON.stringify({ at: Date.now(), items: d.items })); }
+  catch (e) { if (!CODES) toast('登録の一覧を読み込めませんでした。止まる機能は、電波のあるところで開き直すと使えます', true); }
+}
+const stopOn = () => ls.get('tana_stopunk') === '1';
+$('stopUnk').checked = stopOn();
+$('stopUnk').onchange = e => { ls.set('tana_stopunk', e.target.checked ? '1' : ''); if (e.target.checked) loadCodes(); };
+if (stopOn()) loadCodes();
+// 止めるべきなら true（登録の一覧がまだ無いときは止めない）
+const isUnknown = code => stopOn() && CODES && CODES.size && !CODES.has(norm(code));
+function askUnknown(code, box, done) {
+  const el = $(box); if (navigator.vibrate) navigator.vibrate([120, 80, 120]); beepNg();
+  el.innerHTML = `<b>⚠️ Squareに登録がない商品です</b><div class="cd">${esc(norm(code))}</div><div class="two"><button class="yes" data-u="1">数える</button><button data-u="0">数えない</button></div>`;
+  el.classList.remove('hidden');
+  el.onclick = e => { const b = e.target.closest('[data-u]'); if (!b) return; el.classList.add('hidden'); el.onclick = null; if (b.dataset.u === '1') contAdd(code); else toast(`${norm(code)} は数えませんでした`); done && done(); };
+}
+function beepNg() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = 220; g.gain.value = 0.15; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, 350); } catch (e) {} }
 function contAdd(code) {
   code = norm(code); if (!code || !S.group) return;
   CB.save(CB.list().concat([{ code, groupId: S.group.id, location: S.loc, user: S.user }]));
@@ -400,7 +431,7 @@ async function lookup() {
   if (S.existing > 0) { $('exist').textContent = `この場所にすでに ${S.existing} 個登録されています`; $('exist').classList.remove('hidden'); }
   $('qty').focus(); $('qty').select();
 }
-$('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (document.body.classList.contains('cont')) { contAdd($('code').value); $('code').value = ''; } else lookup(); } });
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (document.body.classList.contains('cont')) { const v = $('code').value; $('code').value = ''; if (isUnknown(v)) askUnknown(v, 'contUnk'); else contAdd(v); } else lookup(); } });
 $('code').addEventListener('change', () => { if (!document.body.classList.contains('cont')) lookup(); });
 $('qty').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('regBtn').click(); } });
 $('minus').onclick = () => { $('qty').value = Math.max(0, (+$('qty').value || 0) - 1); };
@@ -647,6 +678,7 @@ function scanned(code) {
     const now = Date.now();
     if (code === C.lastCont && now - C.lastAt < 1200) { C.timer = setTimeout(scanLoop, 60); return; }   // 同じバーコードがかざされたままの間は数えない
     C.lastCont = code; C.lastAt = now;
+    if (isUnknown(code)) { C.last = ''; C.hits = 0; askUnknown(code, 'camUnk', () => { C.lastAt = Date.now(); C.timer = setTimeout(scanLoop, 400); }); return; }   // 止まって、選ぶまで読まない
     $('guide').classList.add('hit'); beep(); if (navigator.vibrate) navigator.vibrate(50);
     contAdd(code); C.last = ''; C.hits = 0;
     setTimeout(() => $('guide').classList.remove('hit'), 180);
@@ -658,7 +690,7 @@ function scanned(code) {
   setTimeout(() => { closeCam(); $('code').value = code; lookup(); }, 150);
 }
 function closeCam() {
-  clearTimeout(C.timer);
+  clearTimeout(C.timer); $('camUnk').classList.add('hidden');
   $('camwrap').classList.add('hidden'); $('guide').classList.remove('hit');
   $('torchBtn').classList.add('hidden'); $('zoomBtn').classList.add('hidden'); $('switchBtn').classList.add('hidden');
   if (C.stream) C.stream.getTracks().forEach(t => t.stop());
