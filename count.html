@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="数かぞえ">
+<meta name="theme-color" content="#111214">
+<meta name="robots" content="noindex">
+<title>数かぞえ</title>
+<style>
+:root{--bg:#e9eaec;--card:#fff;--ink:#111214;--mute:#5d6168;--line:#d4d6da;--acc:#ff4f00;--ok:#0f6b45;--okbg:#e6f4ec;--ng:#8a4b00;--ngbg:#fff2e0;--red:#c62828}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;padding:calc(8px + env(safe-area-inset-top)) max(4vw,12px) 0}
+.hrow{display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:17px;flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+.step{font-size:12px;color:var(--mute);font-weight:600}
+h2{font-size:20px;margin:2px 0 12px;line-height:1.25}
+h3{font-size:17px;margin:0}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+input,select{width:100%;font:inherit;font-size:18px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);min-height:50px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button{font:inherit;font-size:17px;font-weight:700;min-height:50px;padding:10px 16px;border:0;border-radius:8px;background:var(--ink);color:#fff;cursor:pointer;width:100%;margin-top:12px}
+button.sub{background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:500}
+button.go{background:var(--acc);font-size:20px;min-height:58px}
+button:disabled{opacity:.45}
+.row{display:flex;gap:8px}.row>input{flex:1}.row>button{flex:none;width:auto;margin:0}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.item .meta{color:var(--mute);font-size:13px}
+.item .q{font-weight:700;font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.item button{width:auto;margin:0;min-height:40px;font-size:13px;padding:6px 12px;background:#fff;color:var(--mute);border:1px solid var(--line)}
+.item button.armed{background:var(--red);color:#fff;border-color:var(--red)}
+.tag{display:inline-block;font-size:11px;background:var(--acc);color:#fff;border-radius:4px;padding:0 6px;margin-left:6px;vertical-align:middle}
+.muted{color:var(--mute);font-size:13px;margin:6px 0 0}
+#note{display:none;background:var(--ngbg);color:var(--ng);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:14px}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:999px;font-size:15px;display:none;z-index:50;max-width:92%;text-align:center}
+#toast.err{background:var(--red)}
+.hidden{display:none!important}
+/* カメラ */
+#camwrap{position:fixed;inset:0;background:#000;z-index:40;display:flex;flex-direction:column}
+#camview{position:relative;flex:1;overflow:hidden}
+#camvideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#guide{position:absolute;left:6%;right:6%;top:42%;height:min(46vw,240px);transform:translateY(-50%);border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.42);pointer-events:none;transition:border-color .15s}
+#guide.hit{border-color:#3ddc84}
+#guide::after{content:"";position:absolute;left:3%;right:3%;top:50%;height:3px;margin-top:-1.5px;background:#ff2a2a;box-shadow:0 0 8px #ff2a2a;animation:blink 1.2s ease-in-out infinite}
+@keyframes blink{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){#guide::after{animation:none}}
+#camtip{position:absolute;left:0;right:0;top:calc(42% + min(23vw,120px) + 14px);text-align:center;color:#fff;font-size:15px;text-shadow:0 1px 3px #000;padding:0 16px}
+.cambar{display:flex;gap:8px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#000}
+.cambar button{margin:0;background:#2a2c30;font-size:15px;padding:10px 8px}
+.cambar .sm{width:auto;flex:none;padding:10px 14px}
+
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(4vw,12px) 10px}
+header h1{margin:0;font-size:17px}
+#pend{display:none;background:var(--acc);color:#fff;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;margin-left:8px}
+.qty{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px}
+.qty button{margin:0;font-size:26px}.qty input{text-align:center;font-size:28px;font-weight:700}
+#big{text-align:center;padding:4px 0}
+#big .n{font-size:52px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.res{padding:12px;border-radius:10px;margin-top:10px;font-weight:600;min-height:54px}
+.res.ok{background:var(--okbg);color:var(--ok)}.res.ng{background:var(--ngbg);color:var(--ng)}.res.err{background:#fde8e8;color:var(--red)}
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(4vw,12px) 10px}
+header h1{margin:0;font-size:17px}
+main{max-width:640px;margin:0 auto;padding:14px max(4vw,12px) calc(30px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;padding:calc(10px + env(safe-area-inset-top)) max(4vw,12px) 10px;display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .tot{font-size:13px;opacity:.85;white-space:nowrap;font-variant-numeric:tabular-nums}
+main{max-width:640px;margin:0 auto;padding:14px max(4vw,12px) calc(30px + env(safe-area-inset-bottom))}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 0}
+.sum div{background:#f3f4f6;border-radius:10px;padding:8px 12px}
+.sum dt{font-size:12px;color:var(--mute);margin:0}.sum dd{margin:0;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
+.tools input{flex:1 1 10em;min-width:0}
+.tools select{width:auto}
+ul.items{list-style:none;margin:0;padding:0}
+ul.items li{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.items li.new{animation:flash 1s}
+@keyframes flash{from{background:#fff3cd}to{background:transparent}}
+.it{flex:1;min-width:0}.it .nm{font-weight:700;font-size:15px;line-height:1.3;word-break:break-all}.it .cd{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.it .nm.unk{color:var(--mute);font-weight:500}
+.qb{display:flex;align-items:center;gap:4px;flex:none}
+.qb button{min-width:40px;min-height:40px;padding:0;font-size:20px;line-height:1}
+.qb input{margin:0;width:3.6em;min-height:40px;height:40px;text-align:center;font-size:18px;font-weight:700;padding:4px;font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);text-align:center;padding:20px 0}
+/* カメラの上の表示 */
+#camRes{position:absolute;left:10px;right:10px;bottom:10px;border-radius:14px;background:rgba(0,0,0,.72);color:#fff;padding:10px 12px;font-size:15px}
+#camRes .nm{font-weight:700;font-size:16px;line-height:1.3;word-break:break-all}
+#camRes .row2{display:flex;align-items:center;gap:8px;margin-top:6px}
+#camRes .big{font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;min-width:2.2em;text-align:center}
+#camRes button{min-height:42px;min-width:48px;padding:0 10px;font-size:17px;background:#fff;color:var(--ink);border:0}
+#camRes .tt{margin-left:auto;text-align:right;font-size:13px;opacity:.9;font-variant-numeric:tabular-nums}
+#camRes .tt b{font-size:18px}
+#camRes .grey{opacity:.75;font-size:14px}
+.lists li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.lists li .it{cursor:pointer}
+details.card summary{font-weight:700;cursor:pointer}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg label{display:flex;align-items:center;gap:6px;margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:999px;font-size:14px;color:inherit;cursor:pointer}
+.seg input{width:18px;height:18px;min-height:0;margin:0}
+</style>
+</head>
+<body>
+<header><h1 id="hName">数かぞえ</h1><span class="tot" id="hTot"></span></header>
+<main>
+  <div id="note"></div>
+  <div class="card">
+    <button class="go" id="camBtn" style="margin-top:0">📷 カメラで数える</button>
+    <p class="muted" style="margin-bottom:0">バーコードにかざすと1個ずつ数えます。カメラを開いたまま次々にかざせます。同じ商品をもう1個数えるときは、いったん離してから、もう一度かざしてください。</p>
+    <label for="code">JANを入れて数える（手入力）</label>
+    <div class="row"><input id="code" inputmode="numeric" autocomplete="off" enterkeyhint="done" placeholder="JAN"><input id="codeN" inputmode="numeric" value="1" style="max-width:4.5em" aria-label="個数"><button id="codeGo">＋</button></div>
+    <dl class="sum"><div><dt>品目数</dt><dd id="sKinds">0</dd></div><div><dt>合計個数</dt><dd id="sQty">0</dd></div></dl>
+  </div>
+
+  <div class="card">
+    <div class="tools">
+      <input id="flt" type="search" placeholder="商品名・JANでしぼる" aria-label="しぼりこみ">
+      <select id="sort" aria-label="並べ方"><option value="t">読んだ順（新しい順）</option><option value="q">個数の多い順</option><option value="n">商品名順</option></select>
+    </div>
+    <ul class="items" id="items"></ul>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap">
+      <button class="sub" id="undo">↩ 1つ前を取り消す</button>
+      <button class="sub" id="csv">CSVで保存</button>
+      <button class="sub" id="copy">文字でコピー</button>
+      <button class="sub hidden" id="share">共有</button>
+    </div>
+  </div>
+
+  <details class="card" id="listBox">
+    <summary>集計の切り替え・新しく始める</summary>
+    <label for="lName">この集計の名前</label>
+    <div class="row"><input id="lName" placeholder="例：12/14 品出し"><button class="sub" id="lRename">名前を変える</button></div>
+    <div class="row" style="margin-top:10px"><button id="lNew">＋ 新しい集計を始める</button></div>
+    <h3 style="margin:14px 0 4px">この端末の集計</h3>
+    <ul class="lists" id="lists" style="list-style:none;margin:0;padding:0"></ul>
+  </details>
+
+  <details class="card">
+    <summary>読み取りの設定</summary>
+    <p class="muted" style="margin:8px 0 4px">同じ商品をもう1個と数えるまでの間（短いほど速く数えられますが、かざしたままだと二重に数えやすくなります）</p>
+    <div class="seg" id="gapSeg">
+      <label><input type="radio" name="gap" value="700"> 0.7秒</label>
+      <label><input type="radio" name="gap" value="1200"> 1.2秒</label>
+      <label><input type="radio" name="gap" value="2000"> 2秒</label>
+    </div>
+    <p class="muted" style="margin:12px 0 4px">読んだら</p>
+    <div class="seg" id="modeSeg">
+      <label><input type="radio" name="mode" value="one"> 1個ずつ数える</label>
+      <label><input type="radio" name="mode" value="ask"> 毎回、個数を入れる（箱でまとめて数えるとき）</label>
+    </div>
+    <p class="muted" id="nameNote" style="margin:12px 0 0"></p>
+  </details>
+</main>
+
+<div id="camwrap" class="hidden">
+  <div id="camview">
+    <video id="camvideo" playsinline muted autoplay></video>
+    <div id="guide"></div>
+    <div id="camtip">枠に入れて赤い線に合わせる（15〜20cm離すとピントが合いやすい）</div>
+    <div id="camRes" aria-live="polite"><span class="grey">バーコードにかざすと、1個ずつ数えます</span></div>
+  </div>
+  <div class="cambar">
+    <button id="switchBtn" class="sm hidden">🔄 切替</button>
+    <button id="zoomBtn" class="sm hidden">🔍 2倍</button>
+    <button id="torchBtn" class="sm hidden">💡 ライト</button>
+    <button id="photoBtn">📸 写真で読む</button>
+    <button id="camClose" class="sm">閉じる</button>
+  </div>
+  <input id="camfile" type="file" accept="image/*" capture="environment" class="hidden">
+</div>
+<div id="toast"></div>
+
+<script>
+{
+const API_URL = 'https://script.google.com/macros/s/AKfycbz8qAcosoBKX4r-3ssqD4Go4tRHmWj9JqSi4kdaLiWqCjhUrVAityhmOCGF8u8oCzD6/exec';
+const $ = id => document.getElementById(id);
+const ls = { get: (k, d = '') => { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const norm = v => String(v ?? '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0)).replace(/[\s\-ー－]+/g, '');
+function toast(m, err) { const t = $('toast'); t.textContent = m; t.className = err ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', err ? 4500 : 2000); }
+function note(m) { $('note').textContent = m || ''; $('note').style.display = m ? 'block' : 'none'; }
+async function api(action, params = {}) {
+  const u = new URL(API_URL); u.searchParams.set('action', action); for (const k in params) u.searchParams.set(k, params[k]);
+  const j = await (await fetch(u)).json(); if (!j.ok) throw new Error(j.error || 'エラー'); return j.data;
+}
+const now = () => Date.now();
+const ymdhm = t => { const d = new Date(t + 9 * 3600e3).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} ${d.slice(11, 16)}`; };
+
+/* ---------- 商品名（値段チェックと同じ専用URLの鍵があれば、商品名を出す。なくても数えられる） ---------- */
+const qk = new URLSearchParams(location.search).get('k');
+if (qk) { ls.set('look_k', qk); history.replaceState(null, '', location.pathname); }
+const KEY = ls.get('look_k');
+let NAMES = new Map();
+function setNames(rows) { NAMES = new Map(); rows.forEach(r => [norm(r[2]), norm(r[3])].forEach(c => { if (c && !NAMES.has(c)) NAMES.set(c, r[1]); })); }
+try { const d = JSON.parse(ls.get('look_db', 'null')); if (d && d.rows) setNames(d.rows); } catch (e) {}
+async function loadNames() {
+  if (!KEY) { $('nameNote').textContent = '商品名を出すには、安島からもらった専用URL（値段チェックと同じもの）で一度開いてください。なくても数えることはできます（JANで表示します）。'; return; }
+  try {
+    const d = await api('lookAll', { k: KEY });
+    setNames(d.rows); ls.set('look_db', JSON.stringify({ at: d.at, got: now(), rows: d.rows }));
+    $('nameNote').textContent = `商品名：Squareの商品 ${d.rows.length}件 を読み込みました。`; render();
+  } catch (e) { $('nameNote').textContent = NAMES.size ? '商品名は前に読み込んだものを使っています（' + e.message + '）' : '商品名を読み込めませんでした（' + e.message + '）。JANで数えます。'; }
+}
+const nameOf = c => NAMES.get(c) || '';
+
+/* ---------- 集計（この端末に保存） ----------
+   L = { id, name, at, items: { JAN: { q, t } }, log: [[JAN, 数], ...] } */
+let ALL = {}; try { ALL = JSON.parse(ls.get('count_lists', '{}')) || {}; } catch (e) { ALL = {}; }
+let CUR = ls.get('count_cur');
+const newId = () => 'L' + now().toString(36);
+function defName() { const d = new Date(now() + 9 * 3600e3).toISOString(); return `${+d.slice(5, 7)}/${+d.slice(8, 10)} の集計`; }
+function newList(name) { const id = newId(); ALL[id] = { id, name: name || defName(), at: now(), items: {}, log: [] }; CUR = id; save(); return ALL[id]; }
+if (!ALL[CUR]) { const ids = Object.keys(ALL).sort((a, b) => ALL[b].at - ALL[a].at); CUR = ids[0] || newList().id; }
+const L = () => ALL[CUR];
+function save() { ALL[CUR] && (ALL[CUR].at = now()); if (!ls.set('count_lists', JSON.stringify(ALL)) || !ls.set('count_cur', CUR)) toast('この端末に保存できませんでした（空き容量がないかもしれません）', true); }
+const totals = l => { const v = Object.values(l.items); return { kinds: v.filter(x => x.q > 0).length, qty: v.reduce((s, x) => s + x.q, 0) }; };
+
+function add(code, n, from) {
+  const l = L(); const it = l.items[code] || (l.items[code] = { q: 0, t: 0 });
+  it.q = Math.max(0, it.q + n); it.t = now();
+  if (it.q === 0 && n < 0) delete l.items[code];
+  l.log.push([code, n]); if (l.log.length > 2000) l.log.splice(0, l.log.length - 2000);
+  save(); render(code); return it.q;
+}
+function setQty(code, q) {
+  const l = L(); const cur = (l.items[code] || {}).q || 0; q = Math.max(0, Math.floor(Number(q) || 0));
+  if (q === cur) return;
+  add(code, q - cur);
+}
+
+/* ---------- 読み取ったとき ---------- */
+let lastCam = '';
+function gapMs() { return Number(ls.get('count_gap', '1200')) || 1200; }
+function mode() { return ls.get('count_mode', 'one'); }
+function countCode(code, from) {
+  const c = norm(code); if (!c) return;
+  if (mode() === 'ask') {
+    const v = prompt(`${nameOf(c) || c}\n何個ですか？`, '1');
+    if (v == null) return camInfo(c, '取り消しました');
+    const n = Math.floor(Number(norm(v)) || 0); if (n <= 0) return camInfo(c, '0個なので数えませんでした');
+    add(c, n, from);
+  } else add(c, 1, from);
+  lastCam = c; camInfo(c);
+}
+function camInfo(c, msg) {
+  const it = L().items[c], t = totals(L()), nm = nameOf(c);
+  $('camRes').innerHTML = `<div class="nm">${esc(nm || (NAMES.size ? '（Squareにない商品）' : ''))}</div><div class="grey">${esc(c)}${msg ? '　' + esc(msg) : ''}</div>
+    <div class="row2"><button data-cm="-1" aria-label="1個へらす">−1</button><span class="big">${it ? it.q : 0}</span><button data-cm="1" aria-label="1個ふやす">＋1</button>
+    <span class="tt">${t.kinds}品目<br>合計 <b>${t.qty}</b>個</span></div>`;
+}
+$('camRes').addEventListener('click', e => { const b = e.target.closest('[data-cm]'); if (!b || !lastCam) return; add(lastCam, Number(b.dataset.cm)); camInfo(lastCam); });
+
+/* ---------- 一覧 ---------- */
+function render(hl) {
+  const l = L(), t = totals(l), f = norm($('flt').value).toLowerCase(), so = $('sort').value;
+  $('hName').textContent = l.name; $('hTot').textContent = `${t.kinds}品目・${t.qty}個`;
+  $('sKinds').textContent = t.kinds; $('sQty').textContent = t.qty;
+  if (document.activeElement !== $('lName')) $('lName').value = l.name;
+  let rows = Object.entries(l.items).map(([c, x]) => ({ c, q: x.q, t: x.t, n: nameOf(c) }));
+  if (f) rows = rows.filter(r => (r.c + ' ' + r.n).toLowerCase().includes(f));
+  rows.sort(so === 'q' ? (a, b) => b.q - a.q || b.t - a.t : so === 'n' ? (a, b) => (a.n || '~' + a.c).localeCompare(b.n || '~' + b.c, 'ja') : (a, b) => b.t - a.t);
+  $('items').innerHTML = rows.length ? rows.map(r => `<li data-c="${esc(r.c)}" class="${r.c === hl ? 'new' : ''}"><div class="it"><div class="nm ${r.n ? '' : 'unk'}">${esc(r.n || (NAMES.size ? 'Squareにない商品' : 'JAN ' + r.c))}</div><div class="cd">${esc(r.c)}</div></div>
+    <div class="qb"><button class="sub" data-d="-1" aria-label="1個へらす">−</button><input data-q value="${r.q}" inputmode="numeric" aria-label="個数"><button class="sub" data-d="1" aria-label="1個ふやす">＋</button></div></li>`).join('')
+    : `<li class="empty">${f ? 'しぼりこみに合う商品はありません' : 'まだ何も数えていません'}</li>`;
+  $('undo').disabled = !l.log.length;
+  renderLists();
+}
+$('items').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; add(b.closest('li').dataset.c, Number(b.dataset.d)); });
+$('items').addEventListener('change', e => { if (e.target.matches('[data-q]')) setQty(e.target.closest('li').dataset.c, norm(e.target.value)); });
+$('flt').addEventListener('input', () => render()); $('sort').onchange = () => { ls.set('count_sort', $('sort').value); render(); };
+$('sort').value = ls.get('count_sort', 't');
+$('undo').onclick = () => {
+  const l = L(), e = l.log.pop(); if (!e) return;
+  const it = l.items[e[0]] || (l.items[e[0]] = { q: 0, t: now() }); it.q = Math.max(0, it.q - e[1]); if (!it.q) delete l.items[e[0]];
+  save(); render(); toast(`取り消しました：${nameOf(e[0]) || e[0]}（${e[1] > 0 ? '−' : '＋'}${Math.abs(e[1])}）`);
+};
+$('codeGo').onclick = () => { const c = norm($('code').value), n = Math.floor(Number(norm($('codeN').value)) || 1); if (!c) return $('code').focus(); add(c, n); $('code').value = ''; $('codeN').value = 1; $('code').focus(); toast(`${nameOf(c) || c} ＋${n}`); };
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('codeGo').click(); } });
+
+/* ---------- 書き出し ---------- */
+function rowsOut() { return Object.entries(L().items).filter(([, x]) => x.q > 0).sort((a, b) => b[1].t - a[1].t).map(([c, x]) => [c, nameOf(c), x.q]); }
+const csvCell = v => /[",\r\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+$('csv').onclick = () => {
+  const r = rowsOut(); if (!r.length) return toast('まだ何も数えていません', true);
+  const text = '\uFEFF' + [['JAN', '商品名', '個数'], ...r].map(x => x.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = `${L().name.replace(/[\\/:*?"<>|]/g, '_')}.csv`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+};
+function plain() { const t = totals(L()); return `${L().name}（${t.kinds}品目・合計${t.qty}個）\n` + rowsOut().map(([c, n, q]) => `${n || c}\t${c}\t${q}`).join('\n'); }
+$('copy').onclick = async () => { if (!rowsOut().length) return toast('まだ何も数えていません', true); try { await navigator.clipboard.writeText(plain()); toast('コピーしました（LINEなどに貼り付けられます）'); } catch (e) { toast('コピーできませんでした', true); } };
+if (navigator.share) { $('share').classList.remove('hidden'); $('share').onclick = () => { if (!rowsOut().length) return toast('まだ何も数えていません', true); navigator.share({ title: L().name, text: plain() }).catch(() => {}); }; }
+
+/* ---------- 集計の切り替え ---------- */
+function renderLists() {
+  const ids = Object.keys(ALL).sort((a, b) => ALL[b].at - ALL[a].at);
+  $('lists').innerHTML = ids.map(id => { const l = ALL[id], t = totals(l); return `<li data-l="${id}"><div class="it"><div class="nm">${esc(l.name)}${id === CUR ? '　<span class="muted" style="font-weight:500">（いま開いている）</span>' : ''}</div><div class="cd">${t.kinds}品目・${t.qty}個　最後に使った日時 ${ymdhm(l.at)}</div></div>
+    ${id === CUR ? '' : '<button class="sub" data-open>開く</button>'}<button class="sub" data-del>${id === CUR && ids.length === 1 ? '空にする' : '消す'}</button></li>`; }).join('');
+}
+$('lists').addEventListener('click', e => {
+  const li = e.target.closest('li'); if (!li) return; const id = li.dataset.l;
+  if (e.target.matches('[data-open]')) { CUR = id; save(); render(); toast(`「${ALL[id].name}」を開きました`); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (e.target.matches('[data-del]')) {
+    const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'もう一度押すと消えます'; return; }
+    if (Object.keys(ALL).length === 1) { ALL[id].items = {}; ALL[id].log = []; }
+    else { delete ALL[id]; if (CUR === id) CUR = Object.keys(ALL).sort((a, b) => ALL[b].at - ALL[a].at)[0]; }
+    save(); render(); toast('消しました');
+  }
+});
+$('lNew').onclick = () => { const n = $('lName').value.trim(); newList(n && n !== L().name ? n : ''); render(); $('listBox').open = false; toast('新しい集計を始めました'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+$('lRename').onclick = () => { const n = $('lName').value.trim(); if (!n) return; L().name = n; save(); render(); toast('名前を変えました'); };
+
+/* ---------- 設定 ---------- */
+document.querySelectorAll('input[name=gap]').forEach(r => { r.checked = r.value === String(gapMs()); r.onchange = () => ls.set('count_gap', r.value); });
+document.querySelectorAll('input[name=mode]').forEach(r => { r.checked = r.value === mode(); r.onchange = () => ls.set('count_mode', r.value); });
+
+/* ---------- カメラ（かざすだけで読み取り） ----------
+   読み取りエンジン：AndroidのChromeは端末内蔵の読み取り機能、
+   iPhoneなどは高精度な ZXing（zxing-cpp）を使います。
+   枠の中だけを切り出して読むので、小さいバーコードでも読み取りやすくしています。 */
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+let detectorP = null;
+function getDetector() {
+  if (detectorP) return detectorP;
+  detectorP = (async () => {
+    try {
+      if ('BarcodeDetector' in window) {
+        const sup = await window.BarcodeDetector.getSupportedFormats();
+        if (sup.includes('ean_13')) return new window.BarcodeDetector({ formats: FORMATS.filter(f => sup.includes(f)) });
+      }
+    } catch (e) {}
+    const m = await import('https://cdn.jsdelivr.net/npm/barcode-detector@3.2.2/dist/es/ponyfill.js/+esm');
+    return new m.BarcodeDetector({ formats: FORMATS });
+  })();
+  detectorP.catch(() => { detectorP = null; });
+  return detectorP;
+}
+// 起動を速くするため、ページを開いたら読み取りエンジンを先に準備しておく
+setTimeout(async () => {
+  try { const d = await getDetector(); const c = document.createElement('canvas'); c.width = c.height = 8; await d.detect(c); } catch (e) {}
+}, 1500);
+
+function validEan(c) {
+  if (!/^\d+$/.test(c) || ![8, 12, 13].includes(c.length)) return null;   // EAN/UPC以外
+  const d = c.split('').map(Number), chk = d.pop();
+  const sum = d.reverse().reduce((s, n, i) => s + n * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - sum % 10) % 10 === chk;                                      // チェック数字で読み間違いを防ぐ
+}
+let audioCtx = null;
+function beep() {
+  try {
+    if (!audioCtx) return;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 1500; g.gain.value = 0.15; o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + 0.12);
+  } catch (e) {}
+}
+
+const C = { lastCont: '', lastAt: 0, stream: null, track: null, det: null, timer: 0, busy: false, n: 0, last: '', hits: 0, zoom: 1 };
+const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+
+$('camBtn').onclick = openCam;
+const TIP = '枠に入れて赤い線に合わせる（15〜20cm離すとピントが合いやすい）';
+async function startStream(deviceId) {
+  if (C.stream) C.stream.getTracks().forEach(t => t.stop());
+  const video = deviceId ? { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+                         : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+  C.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video });
+  C.track = C.stream.getVideoTracks()[0];
+  const v = $('camvideo'); v.srcObject = C.stream; await v.play();
+  try { await C.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+  setupCamButtons();
+}
+// 背面カメラの一覧（iPhoneは近くにピントが合う「トリプル／デュアル広角」を優先）
+async function backCameras() {
+  try {
+    const all = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const back = all.filter(d => /back|rear|environment|背面|後/i.test(d.label));
+    return back.length ? back : all;
+  } catch (e) { return []; }
+}
+async function openCam() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('この画面ではカメラが使えません。SafariかChromeで開いてください', true);
+  $('camwrap').classList.remove('hidden');
+  $('camtip').textContent = 'カメラを起動中…';
+  const detP = getDetector();
+  try {
+    const saved = ls.get('tana_cam');
+    await startStream(saved || null).catch(() => startStream(null));
+    C.cams = await backCameras();
+    if (!saved && /iPhone|iPad/.test(navigator.userAgent)) {
+      const pref = C.cams.find(d => /triple|トリプル/i.test(d.label)) || C.cams.find(d => /dual wide|デュアル広角/i.test(d.label));
+      if (pref && pref.deviceId !== (C.track.getSettings() || {}).deviceId) await startStream(pref.deviceId).catch(() => {});
+    }
+    $('switchBtn').classList.toggle('hidden', C.cams.length < 2);
+  } catch (e) {
+    closeCam();
+    return toast('カメラを起動できません。SafariかChromeで開き、カメラの使用を許可してください', true);
+  }
+  try { C.det = await detP; }
+  catch (e) { $('camtip').textContent = '読み取りエンジンを読み込めません（通信を確認）。「写真で読む」か手入力をお使いください'; return; }
+  $('camtip').textContent = TIP;
+  C.n = 0; C.last = ''; C.hits = 0;
+  scanLoop();
+}
+$('switchBtn').onclick = async () => {
+  if (!C.cams || C.cams.length < 2) return;
+  const cur = (C.track.getSettings() || {}).deviceId;
+  const i = C.cams.findIndex(d => d.deviceId === cur);
+  const next = C.cams[(i + 1) % C.cams.length];
+  try { await startStream(next.deviceId); ls.set('tana_cam', next.deviceId); toast(next.label || 'カメラを切り替えました'); } catch (e) { toast('切り替えできませんでした', true); }
+};
+function setupCamButtons() {
+  $('torchBtn').classList.add('hidden'); $('zoomBtn').classList.add('hidden');
+  let caps = {};
+  try { caps = C.track.getCapabilities ? C.track.getCapabilities() : {}; } catch (e) {}
+  if (caps.torch) {
+    let on = false;
+    $('torchBtn').classList.remove('hidden');
+    $('torchBtn').onclick = async () => { on = !on; try { await C.track.applyConstraints({ advanced: [{ torch: on }] }); } catch (e) {} };
+  }
+  if (caps.zoom && caps.zoom.max >= 2) {
+    C.zoom = 1;
+    $('zoomBtn').classList.remove('hidden'); $('zoomBtn').textContent = '🔍 2倍';
+    $('zoomBtn').onclick = async () => {
+      C.zoom = C.zoom === 1 ? 2 : 1;
+      try { await C.track.applyConstraints({ advanced: [{ zoom: C.zoom }] }); } catch (e) {}
+      $('zoomBtn').textContent = C.zoom === 1 ? '🔍 2倍' : '🔍 1倍';
+    };
+  }
+}
+// 画面上の枠が、カメラ映像のどこに当たるかを計算（上下に少し余裕を持たせる）
+function guideRect(v) {
+  const box = $('camview').getBoundingClientRect(), g = $('guide').getBoundingClientRect();
+  const vw = v.videoWidth, vh = v.videoHeight;
+  const s = Math.max(box.width / vw, box.height / vh);
+  const ox = (box.width - vw * s) / 2, oy = (box.height - vh * s) / 2;
+  let x = (g.left - box.left - ox) / s, y = (g.top - box.top - oy) / s, w = g.width / s, h = g.height / s;
+  x -= w * 0.04; w *= 1.08; y -= h * 0.35; h *= 1.7;
+  x = Math.max(0, x); y = Math.max(0, y);
+  return { x, y, w: Math.min(vw - x, w), h: Math.min(vh - y, h) };
+}
+// 横方向にシャープ化（ピントが少し甘いバーコードも読めるようにする）
+function sharpen(amt) {
+  const W = cv.width, H = cv.height, id = cx.getImageData(0, 0, W, H), s = id.data, g = new Float32Array(W), R = 2;
+  for (let y = 0; y < H; y++) {
+    const r = y * W * 4;
+    for (let x = 0; x < W; x++) { const i = r + x * 4; g[x] = 0.299 * s[i] + 0.587 * s[i + 1] + 0.114 * s[i + 2]; }
+    let sum = 0, n = 0;
+    for (let x = 0; x <= R && x < W; x++) { sum += g[x]; n++; }
+    for (let x = 0; x < W; x++) {
+      const v = g[x] + amt * (g[x] - sum / n), i = r + x * 4;
+      s[i] = s[i + 1] = s[i + 2] = v;
+      if (x + R + 1 < W) { sum += g[x + R + 1]; n++; }
+      if (x - R >= 0) { sum -= g[x - R]; n--; }
+    }
+  }
+  cx.putImageData(id, 0, 0);
+}
+async function scanLoop() {
+  if (!C.stream || !C.det) return;
+  const v = $('camvideo');
+  if (v.readyState >= 2 && v.videoWidth && !C.busy) {
+    C.busy = true;
+    try {
+      // 1コマごとに読み方を変える：そのまま → 弱いシャープ → 強いシャープ → 画面全体
+      const mode = C.n++ % 4;
+      const full = mode === 3;
+      const r = full ? { x: 0, y: 0, w: v.videoWidth, h: v.videoHeight } : guideRect(v);
+      const k = Math.min(1, (full ? 1280 : 1400) / r.w);
+      cv.width = Math.max(1, Math.round(r.w * k)); cv.height = Math.max(1, Math.round(r.h * k));
+      cx.drawImage(v, r.x, r.y, r.w, r.h, 0, 0, cv.width, cv.height);
+      if (mode === 1) sharpen(1.5); else if (mode === 2) sharpen(3);
+      const res = await C.det.detect(cv);
+      for (const b of res) {
+        const c = norm(b.rawValue);
+        const ok = validEan(c);
+        if (ok === false) continue;                     // チェック数字が合わない＝読み間違い
+        if (ok === null) {                              // EAN以外は同じ値を2回読めたら確定
+          C.hits = c === C.last ? C.hits + 1 : 1; C.last = c;
+          if (C.hits < 2) continue;
+        }
+        C.busy = false;
+        return scanned(c);
+      }
+    } catch (e) {}
+    C.busy = false;
+  }
+  C.timer = setTimeout(scanLoop, 30);
+}
+function scanned(code) {
+  const now = Date.now();
+  if (code === C.lastCont && now - C.lastAt < gapMs()) { C.lastAt = now; C.timer = setTimeout(scanLoop, 60); return; }   // 同じバーコードがかざされたままの間は数えない（離すと次を数える）
+  C.lastCont = code; C.lastAt = now;
+  $('guide').classList.add('hit'); beep(); if (navigator.vibrate) navigator.vibrate(60);
+  countCode(code, 'cam'); C.last = ''; C.hits = 0;
+  setTimeout(() => $('guide').classList.remove('hit'), 200);
+  C.timer = setTimeout(scanLoop, 300);
+}
+function closeCam() {
+  clearTimeout(C.timer);
+  $('camwrap').classList.add('hidden'); $('guide').classList.remove('hit');
+  $('torchBtn').classList.add('hidden'); $('zoomBtn').classList.add('hidden'); $('switchBtn').classList.add('hidden');
+  if (C.stream) C.stream.getTracks().forEach(t => t.stop());
+  C.stream = null; C.track = null; C.det = null;
+  const v = $('camvideo'); v.srcObject = null;
+}
+$('camClose').onclick = () => { closeCam(); };
+
+// 予備：写真を撮って読み取る（かざして読めないとき）
+$('photoBtn').onclick = () => { $('camfile').value = ''; $('camfile').click(); };
+$('camfile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('camtip').textContent = '写真を読み取り中…';
+  try {
+    const det = await getDetector();
+    const bmp = await createImageBitmap(f);
+    let found = '';
+    for (const max of [1600, 2400, 1000]) {             // 大きさを変えて何度か試す
+      const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+      cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+      for (const amt of [0, 2]) {
+        if (amt) { cx.drawImage(bmp, 0, 0, cv.width, cv.height); sharpen(amt); }
+        const res = await det.detect(cv);
+        const hit = res.map(b => norm(b.rawValue)).find(c => validEan(c) !== false);
+        if (hit) { found = hit; break; }
+      }
+      if (found) break;
+    }
+    if (found) return scanned(found);
+    $('camtip').textContent = '写真から読み取れませんでした。バーコードを大きく、まっすぐ撮ってください';
+  } catch (err) { $('camtip').textContent = '読み取りに失敗しました。手入力をお使いください'; }
+});
+
+
+/* ---------- はじめ ---------- */
+render(); loadNames(); getDetector().catch(() => {});
+}
+</script>
+</body>
+</html>
